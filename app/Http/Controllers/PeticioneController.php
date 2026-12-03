@@ -8,6 +8,7 @@ use App\Models\Peticione;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
@@ -61,11 +62,16 @@ class PeticioneController extends Controller
         }
 
         $nombre = time() . '_' . Str::random(6) . '.' . $archivo->getClientOriginalExtension();
-        $archivo->move(public_path('peticiones'), $nombre);
+
+        // Guarda en storage/app/public/peticiones/<nombre>
+        $ruta = Storage::disk('public')->putFileAs('peticiones', $archivo, $nombre);
+        if (!$ruta) {
+            return false;
+        }
 
         $file = new File();
         $file->name = $nombre;
-        $file->file_path = 'peticiones/' . $nombre;
+        $file->file_path = $ruta; // "peticiones/<nombre>"
         $file->peticione_id = $peticione_id;
         return $file->save();
     }
@@ -125,33 +131,64 @@ class PeticioneController extends Controller
 
     public function update(Request $request, $id)
     {
-        $input = $request->all();
-        $peticion = Peticione::findOrFail($id);
-        $validator = Validator::make($request->all(), [
-            'titulo' => 'required|string|max:255',
-            'descripcion' => 'required|string|max:255',
+        $request->validate([
+            'titulo'       => 'required|string|max:255',
+            'descripcion'  => 'required|string',
             'destinatario' => 'required|string|max:255',
-            'categoria_id' => 'required|integer'
+            'categoria_id' => 'required|integer|exists:categorias,id',
+            'file'         => 'nullable|image|max:5120', // opcional al editar
         ]);
-        if ($validator->fails()) {
-            return response()->json($validator->messages(), 400);
-        }
-        $res = $peticion->update($request->all());
 
-        if($res){
-            return response()->json(['message' => 'Peticion actualizada', 'data'=>$peticion], 200);
+        try {
+            $peticion = Peticione::with('files')->findOrFail($id);
+            if ((int) $peticion->user_id !== (int) Auth::id()) {
+                return redirect()->route('peticiones.mine')
+                    ->withError('No puedes editar una petición que no es tuya');
+            }
+
+            $peticion->fill($request->only('titulo', 'descripcion', 'destinatario'));
+            $peticion->categoria()->associate(Categoria::findOrFail($request->input('categoria_id')));
+            $peticion->save();
+
+            // Si sube una imagen nueva, sustituye a la anterior
+            if ($request->hasFile('file')) {
+                foreach ($peticion->files as $antigua) {
+                    Storage::disk('public')->delete($antigua->file_path);
+                    $antigua->delete();
+                }
+                if (!$this->fileUpload($request, $peticion->id)) {
+                    return back()->withError('Error subiendo la nueva imagen')->withInput();
+                }
+            }
+        } catch (\Exception $exception) {
+            return back()->withError($exception->getMessage())->withInput();
         }
-        return response()->json(['message'=>'Error actualizando la peticion'], 500);
+
+        return redirect()->route('peticiones.mine')->with('success', 'Petición actualizada correctamente');
     }
 
     public function destroy(Request $request, $id)
     {
-        $peticion = Peticione::findOrFail($id);
-        if($peticion->firmantes > 0){
-            return response()->json(['message' => 'Error peticion firmada no se puede borrar'], 409);
+        try {
+            $peticion = Peticione::with('files')->findOrFail($id);
+
+            if ((int) $peticion->user_id !== (int) Auth::id()) {
+                return redirect()->route('peticiones.mine')
+                    ->withError('No puedes eliminar una petición que no es tuya');
+            }
+            if ($peticion->firmantes > 0 || $peticion->firmas()->exists()) {
+                return back()->withError('No se puede eliminar una petición que ya tiene firmas');
+            }
+
+            foreach ($peticion->files as $file) {
+                Storage::disk('public')->delete($file->file_path);
+            }
+            $peticion->delete(); // los registros de files se borran en cascada
+        } catch (\Exception $exception) {
+            return back()->withError($exception->getMessage());
         }
-        $peticion->delete();
-        return response()->json(['message' => 'Peticion eliminada'], 200);
+
+        return redirect()->route('peticiones.mine')->with('success', 'Petición eliminada correctamente');
     }
 
     public function listMine(Request $request)
@@ -194,7 +231,16 @@ class PeticioneController extends Controller
     }
     public function edit(Request $request, $id)
     {
-        $peticion = Peticione::findOrFail($id);
-        return view('peticiones.edit-add', compact('peticion'));
+        try {
+            $peticion = Peticione::with('files')->findOrFail($id);
+            if ((int) $peticion->user_id !== (int) Auth::id()) {
+                return redirect()->route('peticiones.mine')
+                    ->withError('No puedes editar una petición que no es tuya');
+            }
+            $categorias = Categoria::all();
+        } catch (\Exception $exception) {
+            return back()->withError($exception->getMessage());
+        }
+        return view('peticiones.edit-add', compact('peticion', 'categorias'));
     }
 }

@@ -2,8 +2,11 @@
 @section('title', 'Inicia una petición · Change.org')
 @section('content')
     {{-- tu <form id="crearForm"> ... hasta el último modal --}}
-    <form id="crearForm" method="POST" action="{{ route('peticiones.store') }}" enctype="multipart/form-data" novalidate>
+    <form id="crearForm" method="POST"
+          action="{{ isset($peticion) ? route('peticiones.update', $peticion->id) : route('peticiones.store') }}"
+          enctype="multipart/form-data" novalidate>
         @csrf
+        @isset($peticion) @method('PUT') @endisset
         @if ($errors->any())
             <div class="alert alert-danger m-3">
                 <ul class="mb-0">
@@ -11,6 +14,13 @@
                 </ul>
             </div>
         @endif
+        @php $actual = isset($peticion) ? $peticion->files->first() : null; @endphp
+        <div class="cr-img {{ $actual ? 'has-img' : '' }}" id="imgBox">
+            <img id="imgPrev" class="{{ $actual ? '' : 'd-none' }}"
+                 @if ($actual) src="{{ asset('storage/'.$actual->file_path) }}" @endif
+                 alt="Vista previa de la imagen de la petición">
+        </div>
+
         <main>
 
             <!-- COLUMNA CENTRAL (en escritorio: panel oscuro sobre fondo gris) -->
@@ -28,7 +38,7 @@
                                 <span class="cr-redline"></span>
                                 <label for="titulo" class="cr-label">Título</label>
                                 <textarea id="titulo" name="titulo" class="cr-title-input" rows="2" maxlength="150" required
-                                          placeholder="Tu título único">{{ old('titulo') }}</textarea>
+                                          placeholder="Tu título único">{{ old('titulo', $peticion->titulo ?? '') }}</textarea>
                                 <div class="invalid-feedback" id="tituloErr">Escribe un título para tu petición.</div>
                             </div>
                         </div>
@@ -82,8 +92,9 @@
                                     </ul>
                                 </div>
                             </div>
-                            <div id="causa" class="cr-editor" contenteditable="true" role="textbox" aria-multiline="true"
-                                 aria-label="Describe la causa" data-placeholder="Cuenta por qué es importante esta petición (mínimo 50 caracteres)">{{ old('descripcion') }}</div>
+                            <div id="causa" class="cr-editor" contenteditable="true" role="textbox" style="white-space: pre-wrap"
+                                 aria-multiline="true" aria-label="Describe la causa"
+                                 data-placeholder="Cuenta por qué es importante esta petición (mínimo 50 caracteres)">{{ old('descripcion', $peticion->descripcion ?? '') }}</div>
                             <input type="hidden" name="descripcion" id="descripcion">
                         </div>
                         <input type="file" id="fotoEditor" accept="image/*" class="d-none">
@@ -95,7 +106,7 @@
                         <h2 class="cr-h2">Destinatario y tema</h2>
 
                         <label for="destinatario" class="cr-label">¿A quién va dirigida la petición?</label>
-                        <input type="text" id="destinatario" name="destinatario" value="{{ old('destinatario') }}"
+                        <input type="text" id="destinatario" name="destinatario" value="{{ old('destinatario', $peticion->destinatario ?? '') }}"
                                class="form-control mb-3 @error('destinatario') is-invalid @enderror">
                         @error('destinatario')<div class="text-danger small mb-2">{{ $message }}</div>@enderror
 
@@ -103,7 +114,8 @@
                         <select id="categoria_id" name="categoria_id" class="form-select @error('categoria_id') is-invalid @enderror">
                             <option value="">Elige un tema</option>
                             @foreach ($categorias as $categoria)
-                                <option value="{{ $categoria->id }}" @selected(old('categoria_id') == $categoria->id)>{{ $categoria->nombre }}</option>
+                                <option value="{{ $categoria->id }}" @selected(old('categoria_id', $peticion->categoria_id ?? '') == $categoria->id)>{{ $categoria->nombre }}</option>
+                                <button type="submit" class="cr-yellow">{{ isset($peticion) ? 'Guardar cambios' : 'Continuar' }}</button>
                             @endforeach
                         </select>
                         @error('categoria_id')<div class="text-danger small mt-1">{{ $message }}</div>@enderror

@@ -40,6 +40,9 @@ RUN composer dump-autoload --optimize --no-dev \
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh && chmod +x /usr/local/bin/entrypoint.sh
 
+RUN mkdir -p /var/www/html/public/peticiones \
+ && chown -R www-data:www-data /var/www/html/public/peticiones /var/www/html/storage /var/www/html/bootstrap/cache
+
 EXPOSE 80
 ENTRYPOINT ["entrypoint.sh"]
 CMD ["apache2-foreground"]

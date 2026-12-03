@@ -9,7 +9,7 @@
                 @php $file = $peticion->files->first(); @endphp
                 <div class="pd-img">
                     @if ($file)
-                        <img src="{{ asset('peticiones/'.$file->name) }}" alt="">
+                        <img src="{{ asset('storage/'.$file->file_path) }}" alt="">
                     @else
                         <div class="pt-noimg h-100"><span class="pt-c">c.</span></div>
                     @endif

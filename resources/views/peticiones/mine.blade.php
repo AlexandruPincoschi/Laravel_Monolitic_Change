@@ -14,7 +14,7 @@
             <div class="container-fluid px-3">
                 <div class="row g-3 g-lg-4 row-cols-1 row-cols-md-2 row-cols-lg-4">
                     @forelse ($peticiones as $peticion)
-                        @include('peticiones._card', ['peticion' => $peticion, 'mostrarEstado' => true])
+                        @include('peticiones._card', ['peticion' => $peticion, 'mostrarEstado' => true, 'mostrarAcciones' => true])
                     @empty
                         <div class="col-12">
                             <p class="text-secondary">Todavía no has creado ninguna petición.</p>
